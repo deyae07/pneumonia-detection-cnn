@@ -1,4 +1,6 @@
 import os
+from io import BytesIO
+
 import numpy as np
 import streamlit as st
 import tensorflow as tf
@@ -8,7 +10,7 @@ from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
 
 SIZE = (224, 224)
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "..", "models", "mobilenet_finetuned.keras")
-DEFAULT_THRESHOLD = 0.277  # à remplacer par le seuil choisi sur la validation (voir tableau_comparatif.csv)
+DEFAULT_THRESHOLD = 0.277   # seuil choisi sur la validation
 
 st.set_page_config(page_title="Détection de pneumonie", layout="wide")
 
@@ -53,6 +55,7 @@ st.warning("Outil éducatif et expérimental : ce n'est pas un dispositif de dia
 
 threshold = st.sidebar.slider("Seuil de décision", 0.05, 0.95, DEFAULT_THRESHOLD, 0.005)
 st.sidebar.caption("Un seuil plus bas détecte plus de pneumonies, mais génère plus de fausses alertes.")
+alpha = st.sidebar.slider("Opacité du Grad-CAM", 0.1, 0.8, 0.4, 0.05)
 
 file = st.file_uploader("Charge une radiographie (JPG ou PNG)", type=["jpg", "jpeg", "png"])
 
@@ -63,16 +66,24 @@ if file is not None:
     with st.spinner("Analyse en cours..."):
         cam, proba = gradcam(tf.constant(arr[None, ...]), pre_layers, base, head_layers)
 
+    heatmap_img = overlay(np.array(img), cam, alpha)
+
     col1, col2 = st.columns(2)
     col1.image(np.array(img), caption="Radiographie chargée", width="stretch")
-    col2.image(overlay(np.array(img), cam), caption="Grad-CAM (zones influentes en rouge/jaune)",
-               width="stretch")
+    col2.image(heatmap_img, caption="Grad-CAM (zones influentes en rouge/jaune)", width="stretch")
 
     st.metric("Probabilité de pneumonie", f"{proba:.1%}")
+
+    buf = BytesIO()
+    Image.fromarray(heatmap_img).save(buf, format="PNG")
+    st.download_button("Télécharger l'image Grad-CAM", buf.getvalue(), "gradcam.png", "image/png")
+
     if proba >= threshold:
         st.error(f"Résultat : signes évocateurs de PNEUMONIE (probabilité {proba:.1%} ≥ seuil {threshold:.3f})")
     else:
         st.success(f"Résultat : radiographie classée NORMALE (probabilité {proba:.1%} < seuil {threshold:.3f})")
+        st.caption("Radio classée normale : la carte Grad-CAM est peu informative, "
+                   "elle montre seulement les zones les plus actives du modèle.")
 else:
     st.info("Charge une image pour lancer la prédiction. Tu peux utiliser une radio du dossier "
             "`data/chest_xray/test/`.")
