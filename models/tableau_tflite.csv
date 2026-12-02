@@ -1,0 +1,4 @@
+Version,Taille (Mo),ms/image,Concordance,Écart max proba
+Keras,21.73,183.2,1.0,0.0
+TFLite,8.9,5.5,1.0,0.0
+TFLite quantifié,2.53,101.3,0.98,0.219
